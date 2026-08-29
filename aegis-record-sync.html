@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>이지스 전자차트 기록 업데이트 도구</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --panel:#ffffff; --border:#dde3ea; --text:#1f2937;
+    --muted:#6b7280; --accent:#2563eb; --accent-dark:#1d4ed8;
+    --danger:#dc2626; --ok:#16a34a; --head:#eef2f7;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:"Malgun Gothic","Segoe UI",Apple SD Gothic Neo,sans-serif;
+    background:var(--bg); color:var(--text); font-size:14px;
+  }
+  header{
+    background:var(--panel); border-bottom:1px solid var(--border);
+    padding:18px 24px;
+  }
+  header h1{ margin:0 0 4px; font-size:19px; }
+  header p{ margin:0; color:var(--muted); font-size:12.5px; line-height:1.5; }
+  main{ padding:20px 24px 60px; max-width:1180px; margin:0 auto; }
+  .panel{
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    padding:18px; margin-bottom:18px;
+  }
+  .panel h2{ margin:0 0 4px; font-size:15px; }
+  .panel .desc{ color:var(--muted); font-size:12px; margin:0 0 14px; line-height:1.6; }
+  .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+  .field{ display:flex; flex-direction:column; gap:4px; }
+  .field label{ font-size:12px; color:var(--muted); }
+  .field input, .field select, .field textarea{
+    border:1px solid var(--border); border-radius:6px; padding:7px 9px;
+    font-size:13px; font-family:inherit; background:#fff; color:var(--text);
+  }
+  .field textarea{ resize:vertical; min-height:56px; }
+  .grid2{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .grid2 .full{ grid-column:1 / -1; }
+  button{
+    border:none; border-radius:6px; padding:8px 14px; font-size:13px; cursor:pointer;
+    font-family:inherit; font-weight:600;
+  }
+  .btn-primary{ background:var(--accent); color:#fff; }
+  .btn-primary:hover{ background:var(--accent-dark); }
+  .btn-secondary{ background:var(--head); color:var(--text); border:1px solid var(--border); }
+  .btn-secondary:hover{ background:#e2e8f0; }
+  .btn-danger{ background:#fff; color:var(--danger); border:1px solid #fca5a5; }
+  .btn-danger:hover{ background:#fef2f2; }
+  .btn-ghost{ background:transparent; color:var(--accent); padding:4px 8px; font-weight:500; }
+  table{ width:100%; border-collapse:collapse; font-size:12.5px; }
+  th,td{ border-bottom:1px solid var(--border); padding:8px 8px; text-align:left; vertical-align:top; }
+  th{ background:var(--head); font-weight:600; color:#374151; white-space:nowrap; }
+  tbody tr:hover{ background:#f8fafc; }
+  .tablewrap{ overflow-x:auto; border:1px solid var(--border); border-radius:8px; }
+  .toolbar{ display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:10px; flex-wrap:wrap; }
+  .count{ color:var(--muted); font-size:12px; }
+  .tag{ display:inline-block; padding:2px 7px; border-radius:20px; font-size:11px; background:#eef2ff; color:#3730a3; }
+  .status{ font-size:12.5px; padding:8px 10px; border-radius:6px; margin-top:10px; display:none; }
+  .status.show{ display:block; }
+  .status.ok{ background:#f0fdf4; color:var(--ok); border:1px solid #bbf7d0; }
+  .status.err{ background:#fef2f2; color:var(--danger); border:1px solid #fecaca; }
+  .status.info{ background:#eff6ff; color:var(--accent-dark); border:1px solid #bfdbfe; }
+  .mapwrap{ margin-top:12px; }
+  .maprow{ display:grid; grid-template-columns:1fr 1fr 1.6fr; gap:10px; align-items:center; padding:6px 0; border-bottom:1px dashed var(--border); }
+  .maprow .src{ font-size:12.5px; color:#374151; }
+  .maprow .sample{ font-size:11.5px; color:var(--muted); }
+  .actions button{ padding:4px 8px; font-size:11.5px; margin-right:4px; }
+  .hint{ font-size:11.5px; color:var(--muted); margin-top:6px; }
+  .headers-editor{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .headers-editor .field label{ font-size:11px; }
+  footer{ text-align:center; color:var(--muted); font-size:11.5px; padding:20px 0 40px; }
+  .empty{ text-align:center; color:var(--muted); padding:26px; }
+  .file-input-wrap{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>이지스 전자차트 기록 업데이트 도구</h1>
+  <p>
+    환자 기록을 이 앱에서 입력·관리한 뒤, 이지스 전자차트에서 그대로 가져오기(업데이트)할 수 있는 CSV 파일로 내보냅니다.
+    이지스 서버·DB에 직접 접속하는 실시간 연동이 아니라, <b>파일 내보내기 → 이지스 자체 "가져오기" 기능으로 업데이트</b>하는 방식입니다.
+    이지스가 요구하는 컬럼명이 다르면 아래 "내보내기 컬럼명" 항목에서 직접 맞출 수 있습니다.
+  </p>
+</header>
+
+<main>
+
+  <!-- 1. 기록 입력/편집 -->
+  <section class="panel">
+    <h2>1. 기록 입력</h2>
+    <p class="desc">환자·진료 기록을 추가하거나 목록에서 선택해 수정하세요. 입력한 내용은 이 브라우저(이 PC)에 자동 저장됩니다.</p>
+
+    <div class="grid2">
+      <div class="field"><label>차트번호(환자번호)</label><input id="f-chartNo" placeholder="예: 000123"></div>
+      <div class="field"><label>성명</label><input id="f-name" placeholder="예: 홍길동"></div>
+      <div class="field"><label>생년월일</label><input id="f-birth" type="date"></div>
+      <div class="field"><label>성별</label>
+        <select id="f-gender"><option value="">선택</option><option value="남">남</option><option value="여">여</option></select>
+      </div>
+      <div class="field"><label>연락처</label><input id="f-phone" placeholder="예: 010-1234-5678"></div>
+      <div class="field"><label>진료일</label><input id="f-visitDate" type="date"></div>
+      <div class="field"><label>진단명 / 주증상</label><input id="f-diagnosis" placeholder="예: 급성 상기도염"></div>
+      <div class="field"><label>처방 / 처치내용</label><input id="f-treatment" placeholder="예: 해열제 3일분"></div>
+      <div class="field full"><label>기록 내용(상세 메모)</label><textarea id="f-note" placeholder="상세 진료 기록, SOAP 노트 등"></textarea></div>
+    </div>
+
+    <div class="row" style="margin-top:12px;">
+      <button class="btn-primary" id="btn-save">기록 추가</button>
+      <button class="btn-secondary" id="btn-clear" type="button">입력 초기화</button>
+      <span class="hint" id="edit-hint"></span>
+    </div>
+  </section>
+
+  <!-- 2. 기록 목록 -->
+  <section class="panel">
+    <div class="toolbar">
+      <h2 style="margin:0;">2. 기록 목록</h2>
+      <input id="search" placeholder="검색: 이름, 차트번호, 진단명…" style="border:1px solid var(--border); border-radius:6px; padding:7px 10px; font-size:13px; width:240px;">
+    </div>
+    <p class="count" id="count-text">0건</p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>차트번호</th><th>성명</th><th>생년월일</th><th>성별</th><th>연락처</th>
+            <th>진료일</th><th>진단명</th><th>처방/처치</th><th>기록내용</th><th>관리</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="empty-msg" style="display:none;">아직 등록된 기록이 없습니다. 위에서 기록을 추가하거나 아래에서 파일을 가져오세요.</div>
+  </section>
+
+  <!-- 3. 이지스로 내보내기 -->
+  <section class="panel">
+    <h2>3. 이지스로 내보내기 (업데이트용 파일 생성)</h2>
+    <p class="desc">
+      아래 컬럼명은 이지스 전자차트의 "가져오기/불러오기" 기능이 기대하는 헤더명과 다를 수 있습니다.
+      이지스 쪽 안내에 맞춰 컬럼명을 직접 수정한 뒤 CSV를 내보내면, 이지스에서 그 파일을 가져오기 하는 것만으로 데이터가 업데이트됩니다.
+    </p>
+    <div class="headers-editor" id="headers-editor"></div>
+    <div class="row" style="margin-top:14px;">
+      <button class="btn-primary" id="btn-export-csv">CSV로 내보내기 (이지스 업데이트용)</button>
+      <button class="btn-secondary" id="btn-export-json">JSON으로 백업 내보내기</button>
+    </div>
+    <div class="status" id="export-status"></div>
+  </section>
+
+  <!-- 4. 파일에서 가져오기 -->
+  <section class="panel">
+    <h2>4. 파일에서 기록 가져오기 (선택)</h2>
+    <p class="desc">
+      엑셀/CSV로 정리해둔 명단을 한 번에 등록하거나, 이 앱에서 이전에 내보낸 JSON 백업을 다시 불러올 때 사용하세요.
+      CSV는 어떤 열이 어떤 항목인지 매핑을 확인한 뒤 가져옵니다.
+    </p>
+    <div class="file-input-wrap">
+      <input type="file" id="file-input" accept=".csv,.json,text/csv,application/json">
+      <span class="hint">CSV(.csv) 또는 이 앱 형식의 JSON(.json) 파일을 선택하세요.</span>
+    </div>
+    <div class="mapwrap" id="mapwrap" style="display:none;"></div>
+    <div class="status" id="import-status"></div>
+  </section>
+
+</main>
+
+<footer>모든 데이터는 이 브라우저의 로컬 저장소에만 저장되며, 외부 서버로 전송되지 않습니다.</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  var STORAGE_KEY = "aegis_records_v1";
+  var HEADER_KEY = "aegis_export_headers_v1";
+
+  var FIELDS = [
+    {key:"chartNo", label:"차트번호"},
+    {key:"name", label:"성명"},
+    {key:"birth", label:"생년월일"},
+    {key:"gender", label:"성별"},
+    {key:"phone", label:"연락처"},
+    {key:"visitDate", label:"진료일"},
+    {key:"diagnosis", label:"진단명"},
+    {key:"treatment", label:"처방내용"},
+    {key:"note", label:"기록내용"}
+  ];
+
+  var ALIASES = {
+    chartNo:["차트번호","환자번호","등록번호","chartno","patientid","chart_no","id"],
+    name:["성명","이름","환자명","name"],
+    birth:["생년월일","생일","dob","birthdate","birth"],
+    gender:["성별","gender","sex"],
+    phone:["연락처","전화번호","휴대폰","휴대전화","phone","tel"],
+    visitDate:["진료일","내원일","진료일자","방문일","visitdate","date"],
+    diagnosis:["진단","진단명","주증상","소견","diagnosis"],
+    treatment:["처방","처치","처방내용","처치내용","treatment"],
+    note:["메모","비고","기록","기록내용","소견내용","note","memo"]
+  };
+
+  var records = loadRecords();
+  var exportHeaders = loadHeaders();
+  var editingId = null;
+
+  function loadRecords(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    }catch(e){ return []; }
+  }
+  function saveRecords(){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); }catch(e){}
+  }
+  function loadHeaders(){
+    try{
+      var raw = localStorage.getItem(HEADER_KEY);
+      if(raw) return JSON.parse(raw);
+    }catch(e){}
+    var def = {};
+    FIELDS.forEach(function(f){ def[f.key] = f.label; });
+    return def;
+  }
+  function saveHeaders(){
+    try{ localStorage.setItem(HEADER_KEY, JSON.stringify(exportHeaders)); }catch(e){}
+  }
+  function uid(){
+    return "r" + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+  }
+  function esc(s){
+    var d = document.createElement("div");
+    d.textContent = (s===undefined||s===null) ? "" : String(s);
+    return d.innerHTML;
+  }
+  function norm(s){
+    return String(s||"").toLowerCase().replace(/[\s_\-()./]/g,"");
+  }
+
+  /* ---------- 렌더링: 헤더 에디터 ---------- */
+  function renderHeadersEditor(){
+    var el = document.getElementById("headers-editor");
+    el.innerHTML = "";
+    FIELDS.forEach(function(f){
+      var wrap = document.createElement("div");
+      wrap.className = "field";
+      var lbl = document.createElement("label");
+      lbl.textContent = f.label + " → 내보낼 컬럼명";
+      var input = document.createElement("input");
+      input.value = exportHeaders[f.key] || f.label;
+      input.addEventListener("input", function(){
+        exportHeaders[f.key] = input.value;
+        saveHeaders();
+      });
+      wrap.appendChild(lbl);
+      wrap.appendChild(input);
+      el.appendChild(wrap);
+    });
+  }
+
+  /* ---------- 렌더링: 목록 ---------- */
+  function renderTable(){
+    var q = norm(document.getElementById("search").value);
+    var tbody = document.getElementById("tbody");
+    tbody.innerHTML = "";
+    var shown = 0;
+    records.slice().sort(function(a,b){
+      return (b.updatedAt||"").localeCompare(a.updatedAt||"");
+    }).forEach(function(r){
+      if(q){
+        var hay = norm([r.chartNo,r.name,r.diagnosis,r.phone].join(" "));
+        if(hay.indexOf(q)===-1) return;
+      }
+      shown++;
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>"+esc(r.chartNo)+"</td>"+
+        "<td>"+esc(r.name)+"</td>"+
+        "<td>"+esc(r.birth)+"</td>"+
+        "<td>"+esc(r.gender)+"</td>"+
+        "<td>"+esc(r.phone)+"</td>"+
+        "<td>"+esc(r.visitDate)+"</td>"+
+        "<td>"+esc(r.diagnosis)+"</td>"+
+        "<td>"+esc(r.treatment)+"</td>"+
+        "<td>"+esc((r.note||"").slice(0,40))+((r.note||"").length>40?"…":"")+"</td>"+
+        "<td class='actions'></td>";
+      var actions = tr.querySelector(".actions");
+      var editBtn = document.createElement("button");
+      editBtn.className = "btn-ghost"; editBtn.textContent = "수정";
+      editBtn.addEventListener("click", function(){ startEdit(r.id); });
+      var delBtn = document.createElement("button");
+      delBtn.className = "btn-ghost"; delBtn.style.color = "#dc2626"; delBtn.textContent = "삭제";
+      delBtn.addEventListener("click", function(){ deleteRecord(r.id); });
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      tbody.appendChild(tr);
+    });
+    document.getElementById("count-text").textContent = shown + "건 표시 / 전체 " + records.length + "건";
+    document.getElementById("empty-msg").style.display = records.length===0 ? "block" : "none";
+  }
+
+  /* ---------- 입력 폼 ---------- */
+  var formIds = ["chartNo","name","birth","gender","phone","visitDate","diagnosis","treatment","note"];
+  function readForm(){
+    var obj = {};
+    formIds.forEach(function(k){ obj[k] = document.getElementById("f-"+k).value.trim(); });
+    return obj;
+  }
+  function fillForm(r){
+    formIds.forEach(function(k){ document.getElementById("f-"+k).value = r[k] || ""; });
+  }
+  function clearForm(){
+    formIds.forEach(function(k){ document.getElementById("f-"+k).value = ""; });
+    editingId = null;
+    document.getElementById("edit-hint").textContent = "";
+    document.getElementById("btn-save").textContent = "기록 추가";
+  }
+  function startEdit(id){
+    var r = records.find(function(x){ return x.id===id; });
+    if(!r) return;
+    fillForm(r);
+    editingId = id;
+    document.getElementById("edit-hint").textContent = "기록 수정 중 (" + (r.name||r.chartNo||"") + ")";
+    document.getElementById("btn-save").textContent = "수정 저장";
+    window.scrollTo({top:0, behavior:"smooth"});
+  }
+  function deleteRecord(id){
+    if(!confirm("이 기록을 삭제할까요?")) return;
+    records = records.filter(function(x){ return x.id!==id; });
+    saveRecords();
+    renderTable();
+  }
+  function saveForm(){
+    var data = readForm();
+    if(!data.chartNo && !data.name){
+      alert("차트번호 또는 성명 중 하나는 입력해야 합니다.");
+      return;
+    }
+    if(editingId){
+      var r = records.find(function(x){ return x.id===editingId; });
+      if(r){
+        formIds.forEach(function(k){ r[k]=data[k]; });
+        r.updatedAt = new Date().toISOString();
+      }
+    } else {
+      data.id = uid();
+      data.updatedAt = new Date().toISOString();
+      records.push(data);
+    }
+    saveRecords();
+    renderTable();
+    clearForm();
+  }
+
+  /* ---------- CSV 유틸 ---------- */
+  function parseCSV(text){
+    var rows = [];
+    var row = [];
+    var field = "";
+    var inQuotes = false;
+    text = text.replace(/^﻿/, "");
+    for(var i=0;i<text.length;i++){
+      var c = text[i];
+      if(inQuotes){
+        if(c === '"'){
+          if(text[i+1] === '"'){ field += '"'; i++; }
+          else inQuotes = false;
+        } else field += c;
+      } else {
+        if(c === '"') inQuotes = true;
+        else if(c === ','){ row.push(field); field=""; }
+        else if(c === '\n'){ row.push(field); rows.push(row); row=[]; field=""; }
+        else if(c === '\r'){ /* skip */ }
+        else field += c;
+      }
+    }
+    if(field.length>0 || row.length>0){ row.push(field); rows.push(row); }
+    return rows.filter(function(r){ return !(r.length===1 && r[0]===""); });
+  }
+  function csvEscape(v){
+    v = (v===undefined||v===null) ? "" : String(v);
+    if(/[",\n\r]/.test(v)) return '"' + v.replace(/"/g,'""') + '"';
+    return v;
+  }
+  function toCSV(list){
+    var headerRow = FIELDS.map(function(f){ return csvEscape(exportHeaders[f.key] || f.label); }).join(",");
+    var lines = [headerRow];
+    list.forEach(function(r){
+      lines.push(FIELDS.map(function(f){ return csvEscape(r[f.key]); }).join(","));
+    });
+    return "﻿" + lines.join("\r\n");
+  }
+  function download(filename, content, mime){
+    var blob = new Blob([content], {type:mime});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+  }
+  function showStatus(elId, msg, kind){
+    var el = document.getElementById(elId);
+    el.textContent = msg;
+    el.className = "status show " + kind;
+  }
+
+  /* ---------- 내보내기 ---------- */
+  document.getElementById("btn-export-csv").addEventListener("click", function(){
+    if(records.length===0){ showStatus("export-status","내보낼 기록이 없습니다.","err"); return; }
+    var ts = new Date().toISOString().slice(0,10);
+    download("aegis_update_"+ts+".csv", toCSV(records), "text/csv;charset=utf-8");
+    showStatus("export-status", records.length + "건을 CSV로 내보냈습니다. 이지스 전자차트의 가져오기 기능으로 이 파일을 불러오면 업데이트됩니다.", "ok");
+  });
+  document.getElementById("btn-export-json").addEventListener("click", function(){
+    if(records.length===0){ showStatus("export-status","내보낼 기록이 없습니다.","err"); return; }
+    var ts = new Date().toISOString().slice(0,10);
+    download("aegis_backup_"+ts+".json", JSON.stringify(records, null, 2), "application/json;charset=utf-8");
+    showStatus("export-status", records.length + "건을 JSON 백업으로 내보냈습니다.", "ok");
+  });
+
+  /* ---------- 가져오기 ---------- */
+  var pendingRows = null; // {headers, rows}
+  document.getElementById("file-input").addEventListener("change", function(e){
+    var file = e.target.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      var text = reader.result;
+      var mapwrap = document.getElementById("mapwrap");
+      mapwrap.style.display = "none";
+      mapwrap.innerHTML = "";
+      if(/\.json$/i.test(file.name)){
+        try{
+          var data = JSON.parse(text);
+          if(!Array.isArray(data)) throw new Error("배열 형식이 아닙니다.");
+          var added = 0;
+          data.forEach(function(item){
+            var rec = {};
+            formIds.forEach(function(k){ rec[k] = item[k] || ""; });
+            if(!rec.chartNo && !rec.name) return;
+            rec.id = uid();
+            rec.updatedAt = new Date().toISOString();
+            records.push(rec);
+            added++;
+          });
+          saveRecords();
+          renderTable();
+          showStatus("import-status", "JSON에서 " + added + "건을 가져왔습니다.", "ok");
+        }catch(err){
+          showStatus("import-status", "JSON 파일을 읽을 수 없습니다: " + err.message, "err");
+        }
+        return;
+      }
+      // CSV
+      var rows = parseCSV(text);
+      if(rows.length < 1){
+        showStatus("import-status","CSV 내용이 비어 있습니다.","err");
+        return;
+      }
+      var headers = rows[0];
+      var dataRows = rows.slice(1);
+      pendingRows = {headers:headers, rows:dataRows};
+      renderMapping(headers, dataRows);
+    };
+    reader.onerror = function(){
+      showStatus("import-status","파일을 읽는 중 오류가 발생했습니다.","err");
+    };
+    reader.readAsText(file, "UTF-8");
+  });
+
+  function guessField(header){
+    var h = norm(header);
+    for(var key in ALIASES){
+      var list = ALIASES[key];
+      for(var i=0;i<list.length;i++){
+        if(norm(list[i]) === h) return key;
+      }
+    }
+    for(var key2 in ALIASES){
+      var list2 = ALIASES[key2];
+      for(var j=0;j<list2.length;j++){
+        if(h.indexOf(norm(list2[j])) !== -1) return key2;
+      }
+    }
+    return "";
+  }
+
+  function renderMapping(headers, dataRows){
+    var mapwrap = document.getElementById("mapwrap");
+    mapwrap.style.display = "block";
+    mapwrap.innerHTML = "";
+
+    var title = document.createElement("p");
+    title.className = "hint";
+    title.style.fontWeight = "600";
+    title.style.color = "#374151";
+    title.textContent = "열 매핑 확인 (자동 추정된 항목은 필요시 변경하세요)";
+    mapwrap.appendChild(title);
+
+    var selects = [];
+    headers.forEach(function(h, idx){
+      var row = document.createElement("div");
+      row.className = "maprow";
+      var src = document.createElement("div");
+      src.className = "src";
+      src.innerHTML = "<b>" + esc(h || "(빈 헤더 " + (idx+1) + ")") + "</b>";
+      var sample = document.createElement("div");
+      sample.className = "sample";
+      var sampleVal = dataRows[0] ? dataRows[0][idx] : "";
+      sample.textContent = "예: " + (sampleVal || "-");
+      var sel = document.createElement("select");
+      var noneOpt = document.createElement("option");
+      noneOpt.value = ""; noneOpt.textContent = "— 사용 안 함 —";
+      sel.appendChild(noneOpt);
+      FIELDS.forEach(function(f){
+        var o = document.createElement("option");
+        o.value = f.key; o.textContent = f.label;
+        sel.appendChild(o);
+      });
+      var guess = guessField(h);
+      if(guess) sel.value = guess;
+      selects.push(sel);
+
+      row.appendChild(src);
+      row.appendChild(sample);
+      row.appendChild(sel);
+      mapwrap.appendChild(row);
+    });
+
+    var btnRow = document.createElement("div");
+    btnRow.className = "row";
+    btnRow.style.marginTop = "14px";
+    var importBtn = document.createElement("button");
+    importBtn.className = "btn-primary";
+    importBtn.textContent = "매핑대로 " + dataRows.length + "건 가져오기";
+    importBtn.addEventListener("click", function(){
+      var mapping = selects.map(function(s){ return s.value; });
+      var added = 0;
+      dataRows.forEach(function(rowArr){
+        var rec = {};
+        mapping.forEach(function(key, idx){
+          if(key) rec[key] = (rowArr[idx]||"").trim();
+        });
+        if(!rec.chartNo && !rec.name) return;
+        rec.id = uid();
+        rec.updatedAt = new Date().toISOString();
+        records.push(rec);
+        added++;
+      });
+      saveRecords();
+      renderTable();
+      mapwrap.style.display = "none";
+      mapwrap.innerHTML = "";
+      document.getElementById("file-input").value = "";
+      showStatus("import-status", added + "건을 가져왔습니다. (건너뜀 " + (dataRows.length-added) + "건 — 차트번호/성명 없음)", "ok");
+    });
+    var cancelBtn = document.createElement("button");
+    cancelBtn.className = "btn-secondary";
+    cancelBtn.textContent = "취소";
+    cancelBtn.addEventListener("click", function(){
+      mapwrap.style.display = "none";
+      mapwrap.innerHTML = "";
+      document.getElementById("file-input").value = "";
+    });
+    btnRow.appendChild(importBtn);
+    btnRow.appendChild(cancelBtn);
+    mapwrap.appendChild(btnRow);
+  }
+
+  /* ---------- 이벤트 바인딩 ---------- */
+  document.getElementById("btn-save").addEventListener("click", saveForm);
+  document.getElementById("btn-clear").addEventListener("click", clearForm);
+  document.getElementById("search").addEventListener("input", renderTable);
+
+  renderHeadersEditor();
+  renderTable();
+})();
+</script>
+</body>
+</html>
